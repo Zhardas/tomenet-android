@@ -63,3 +63,11 @@ src/common/w_z_pack.c
 # TomeNET updater binaries
 src/updater/TomeNET-Updater.32b
 src/updater/TomeNET-Updater.64b
+
+# IntelliJ IDEA / Android Studio
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
