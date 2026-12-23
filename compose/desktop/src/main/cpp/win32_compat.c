@@ -7,6 +7,7 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <direct.h>
+#include <errno.h>
 #include <io.h>
 #include <process.h>
 #include <stdbool.h>
@@ -358,4 +359,48 @@ int tomenet_host_system(const char *command) {
     fprintf(stderr, "[W/TomeNET-SysWrap] Blocked unsupported desktop system() command: %.120s\n", command);
     fflush(stderr);
     return 127;
+}
+
+FILE *tomenet_host_fopen(const char *path, const char *mode) {
+    /*
+     * Upstream uses fseek(fp, negative_offset, SEEK_CUR) and ftell() in both
+     * c-files.c:my_fgetc() (nested %:file.prf includes) and c-cmd.c:fgets_inverse()
+     * (reverse log/file viewing). In Windows CRT text mode ("r"), fread() strips
+     * '\r' from CRLF files so fseek offsets drift mid-line. Opening read streams
+     * in binary mode matches POSIX fopen() semantics while tomenet_host_fgets()
+     * normalizes CRLF -> LF for line-based readers.
+     */
+    if (mode) {
+        if (strcmp(mode, "r") == 0) {
+            return fopen(path, "rb");
+        }
+        if (strcmp(mode, "r+") == 0) {
+            return fopen(path, "r+b");
+        }
+    }
+    return fopen(path, mode);
+}
+
+char *tomenet_host_fgets(char *buf, int n, FILE *stream) {
+    char *res = fgets(buf, n, stream);
+    if (res) {
+        size_t len = strlen(res);
+        if (len >= 2 && res[len - 1] == '\n' && res[len - 2] == '\r') {
+            res[len - 2] = '\n';
+            res[len - 1] = '\0';
+        }
+    }
+    return res;
+}
+
+int tomenet_host_rename(const char *oldpath, const char *newpath) {
+    if (!oldpath || !newpath) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (MoveFileExA(oldpath, newpath, MOVEFILE_REPLACE_EXISTING)) {
+        return 0;
+    }
+    errno = EACCES;
+    return -1;
 }

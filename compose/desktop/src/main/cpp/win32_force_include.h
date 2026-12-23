@@ -17,7 +17,9 @@
 #define _WINSOCK_DEPRECATED_NO_WARNINGS 1
 #endif
 
-/* Include stdlib.h and process.h BEFORE redirecting exit()/system() so CRT prototypes compile cleanly */
+/* Include stdio.h, io.h, stdlib.h, and process.h BEFORE redirecting CRT calls so prototypes compile cleanly */
+#include <stdio.h>
+#include <io.h>
 #include <stdlib.h>
 #include <process.h>
 
@@ -26,11 +28,17 @@ extern "C" {
 #endif
 void tomenet_host_exit(int status);
 int tomenet_host_system(const char *command);
+FILE *tomenet_host_fopen(const char *path, const char *mode);
+char *tomenet_host_fgets(char *buf, int n, FILE *stream);
+int tomenet_host_rename(const char *oldpath, const char *newpath);
 #ifdef __cplusplus
 }
 #endif
 
 #define exit(status) tomenet_host_exit(status)
 #define system(cmd) tomenet_host_system(cmd)
+#define fopen(path, mode) tomenet_host_fopen((path), (mode))
+#define fgets(buf, n, stream) tomenet_host_fgets((buf), (n), (stream))
+#define rename(oldp, newp) tomenet_host_rename((oldp), (newp))
 
 #endif /* TOMENET_WIN32_FORCE_INCLUDE_H */
