@@ -4,11 +4,13 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.awt.Component
 import java.awt.event.KeyEvent as AwtKeyEvent
+import java.io.File
 import java.nio.file.Files
 
 class DesktopNativeBridgeTest {
@@ -116,6 +118,49 @@ class DesktopNativeBridgeTest {
             )
         } finally {
             tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun prepareAssets_preservesServerUpdatedFilesAndCleansOrphanXferTemps() {
+        val fakeRepo = Files.createTempDirectory("tomenet_fake_repo").toFile()
+        val dataDir = Files.createTempDirectory("tomenet_fake_data").toFile()
+        try {
+            val repoScpt = File(fakeRepo, "lib/scpt/audio.lua").apply {
+                parentFile.mkdirs()
+                writeText("-- old stock audio.lua")
+                setLastModified(1_700_000_000_000L)
+            }
+            val host = DesktopPlatformHost(dataDir = dataDir, repoRoot = fakeRepo)
+
+            // First boot copies stock file
+            host.prepareAssets()
+            val localScpt = File(dataDir, "lib/scpt/audio.lua")
+            assertEquals("-- old stock audio.lua", localScpt.readText())
+
+            // Simulate TomeNET server pushing an updated Lua file with different length + orphan xfer temp file
+            localScpt.writeText("-- server pushed newer audio.lua with extra content!")
+            localScpt.setLastModified(1_700_000_100_000L)
+            val orphanXfer = File(dataDir, "lib/xfer_4d.f1I").apply { writeText("temp") }
+
+            // Second boot (restart) must NOT clobber the server-updated file and should clean up xfer_*
+            host.prepareAssets()
+            assertEquals("-- server pushed newer audio.lua with extra content!", localScpt.readText())
+            assertFalse("Expected orphan xfer_* temp file to be removed", orphanXfer.exists())
+
+            // Also verify pre-manifest upgrade (no manifest file yet) still preserves newer server files
+            File(dataDir, ".tomenet_desktop_sync_manifest").delete()
+            host.prepareAssets()
+            assertEquals("-- server pushed newer audio.lua with extra content!", localScpt.readText())
+
+            // If upstream repo file actually changes to an even newer timestamp, sync applies the update
+            repoScpt.writeText("-- upstream repo updated audio.lua")
+            repoScpt.setLastModified(1_700_000_200_000L)
+            host.prepareAssets()
+            assertEquals("-- upstream repo updated audio.lua", localScpt.readText())
+        } finally {
+            fakeRepo.deleteRecursively()
+            dataDir.deleteRecursively()
         }
     }
 }

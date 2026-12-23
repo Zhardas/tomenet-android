@@ -33,12 +33,22 @@ class DesktopPlatformHost(
             File(dataDir, relDir).mkdirs()
         }
 
+        val prevManifest = loadSyncManifest()
+        val nextManifest = linkedMapOf<String, String>()
+
         val srcLib = File(repoRoot, "lib")
         if (srcLib.isDirectory) {
             for (sub in listOf("game", "scpt", "text", "user", "xtra")) {
                 val srcSub = File(srcLib, sub)
                 if (!srcSub.isDirectory) continue
-                syncDirectory(srcSub, File(dataDir, "lib/$sub"), preserveUser = (sub == "user"))
+                syncDirectory(
+                    srcDir = srcSub,
+                    dstDir = File(dataDir, "lib/$sub"),
+                    relPrefix = "lib/$sub",
+                    preserveUser = (sub == "user"),
+                    prevManifest = prevManifest,
+                    nextManifest = nextManifest
+                )
             }
         }
 
@@ -50,25 +60,107 @@ class DesktopPlatformHost(
 
         val srcGuide = File(repoRoot, "TomeNET-Guide.txt")
         val dstGuide = File(dataDir, "TomeNET-Guide.txt")
-        if (srcGuide.isFile && (!dstGuide.exists() || srcGuide.lastModified() > dstGuide.lastModified())) {
-            srcGuide.copyTo(dstGuide, overwrite = true)
+        if (srcGuide.isFile) {
+            syncFile(
+                relKey = "TomeNET-Guide.txt",
+                src = srcGuide,
+                dst = dstGuide,
+                preserveExisting = false,
+                prevManifest = prevManifest,
+                nextManifest = nextManifest
+            )
         }
+
+        saveSyncManifest(nextManifest)
+        cleanupOrphanTransferTempFiles()
 
         return dataDir
     }
 
-    private fun syncDirectory(srcDir: File, dstDir: File, preserveUser: Boolean) {
+    private fun syncDirectory(
+        srcDir: File,
+        dstDir: File,
+        relPrefix: String,
+        preserveUser: Boolean,
+        prevManifest: Map<String, String>,
+        nextManifest: MutableMap<String, String>
+    ) {
         dstDir.mkdirs()
         srcDir.walkTopDown().forEach { src ->
             if (!src.isFile) return@forEach
             val rel = src.relativeTo(srcDir).path.replace('\\', '/')
             val dst = File(dstDir, rel)
-            if (dst.exists()) {
-                if (preserveUser && shouldPreserveUserFile(rel)) return@forEach
-                if (dst.length() == src.length() && dst.lastModified() >= src.lastModified()) return@forEach
-            }
+            syncFile(
+                relKey = "$relPrefix/$rel",
+                src = src,
+                dst = dst,
+                preserveExisting = preserveUser && shouldPreserveUserFile(rel),
+                prevManifest = prevManifest,
+                nextManifest = nextManifest
+            )
+        }
+    }
+
+    private fun syncFile(
+        relKey: String,
+        src: File,
+        dst: File,
+        preserveExisting: Boolean,
+        prevManifest: Map<String, String>,
+        nextManifest: MutableMap<String, String>
+    ) {
+        val srcSig = "${src.length()}:${src.lastModified()}"
+        val prevSig = prevManifest[relKey]
+
+        val shouldCopy = when {
+            !dst.exists() -> true
+            preserveExisting -> false
+            prevSig == srcSig -> false
+            // Source file is new to the manifest or changed in the repo (e.g. git pull):
+            // only overwrite if the repo copy is strictly newer than the local copy so
+            // server-pushed updates in lib/scpt/ or lib/game/ are never reverted.
+            else -> src.lastModified() > dst.lastModified()
+        }
+
+        if (shouldCopy) {
             dst.parentFile?.mkdirs()
             src.copyTo(dst, overwrite = true)
+            dst.setLastModified(src.lastModified())
+        }
+        nextManifest[relKey] = srcSig
+    }
+
+    private fun loadSyncManifest(): Map<String, String> {
+        val file = File(dataDir, SYNC_MANIFEST_FILE)
+        if (!file.isFile) return emptyMap()
+        val map = linkedMapOf<String, String>()
+        runCatching {
+            file.forEachLine(Charsets.UTF_8) { line ->
+                val tab = line.indexOf('\t')
+                if (tab > 0 && tab < line.length - 1) {
+                    map[line.substring(0, tab)] = line.substring(tab + 1)
+                }
+            }
+        }
+        return map
+    }
+
+    private fun saveSyncManifest(manifest: Map<String, String>) {
+        val file = File(dataDir, SYNC_MANIFEST_FILE)
+        runCatching {
+            file.writeText(
+                manifest.entries.joinToString("\n") { (k, v) -> "$k\t$v" },
+                Charsets.UTF_8
+            )
+        }
+    }
+
+    private fun cleanupOrphanTransferTempFiles() {
+        val libDir = File(dataDir, "lib")
+        libDir.listFiles()?.forEach { f ->
+            if (f.isFile && XFER_TEMP_REGEX.matches(f.name)) {
+                f.delete()
+            }
         }
     }
 
@@ -111,6 +203,9 @@ class DesktopPlatformHost(
     }
 
     companion object {
+        private const val SYNC_MANIFEST_FILE = ".tomenet_desktop_sync_manifest"
+        private val XFER_TEMP_REGEX = Regex("^xfer_\\d+d\\.[A-Za-z0-9]{0,3}$")
+
         fun defaultDataDir(): File {
             val override = System.getProperty("tomenet.data.dir")?.takeIf { it.isNotBlank() }
             if (override != null) return File(override).apply { mkdirs() }
