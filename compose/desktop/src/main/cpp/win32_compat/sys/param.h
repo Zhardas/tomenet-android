@@ -1,0 +1,12 @@
+#ifndef TOMENET_WIN32_COMPAT_SYS_PARAM_H
+#define TOMENET_WIN32_COMPAT_SYS_PARAM_H
+
+#ifndef MAXPATHLEN
+#define MAXPATHLEN 1024
+#endif
+
+#ifndef PATH_MAX
+#define PATH_MAX 1024
+#endif
+
+#endif /* TOMENET_WIN32_COMPAT_SYS_PARAM_H */

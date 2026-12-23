@@ -1,0 +1,32 @@
+# Override upstream root .gitignore's bare "tomenet" binary pattern so Java/Kotlin package dirs are tracked
+!tomenet/
+
+# Gradle & build outputs
+.gradle/
+/build/
+/android/build/
+/desktop/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+.kotlin/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.log
+
+# Local machine config
+/local.properties
+
+# IntelliJ IDEA / Android Studio
+.idea/
+*.iml
+*.ipr
+*.iws
+*.hprof
+.navigation/
+out/
+.DS_Store
+Thumbs.db
