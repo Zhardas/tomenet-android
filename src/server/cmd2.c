@@ -484,6 +484,10 @@ void do_cmd_go_up(int Ind) {
 		forge.mode = p_ptr->mode;
 		object_aware(Ind, &forge);
 		object_known(&forge);
+		imprint_object(&forge, p_ptr);
+		forge.find_special = 12002;
+		forge.find_wpos = (struct worldpos){p_ptr->wpos.wx, p_ptr->wpos.wy, 1};
+		imprint_object_dun_mon(&forge, &((struct worldpos){p_ptr->wpos.wx, p_ptr->wpos.wy, 1}));
 		i = inven_carry(Ind, &forge);
 		if (i != -1 ) {
 			char o_name[ONAME_LEN];
@@ -1462,6 +1466,10 @@ void do_cmd_go_down(int Ind) {
 		forge.mode = p_ptr->mode;
 		object_aware(Ind, &forge);
 		object_known(&forge);
+		imprint_object(&forge, p_ptr);
+		forge.find_special = 12002;
+		forge.find_wpos = (struct worldpos){p_ptr->wpos.wx, p_ptr->wpos.wy, -1};
+		imprint_object_dun_mon(&forge, &((struct worldpos){p_ptr->wpos.wx, p_ptr->wpos.wy, -1}));
 		i = inven_carry(Ind, &forge);
 		if (i != -1 ) {
 			char o_name[ONAME_LEN];
@@ -3949,12 +3957,11 @@ void do_cmd_tunnel_aux(int Ind, struct worldpos *wpos, int x, int y, int power, 
 				forge.owner = p_ptr->id;
 				forge.ident |= ID_NO_HIDDEN;
 				forge.mode = p_ptr->mode | MODE_NEWLOOT_ITEM;
-				forge.iron_trade = p_ptr->iron_trade;
-				forge.iron_turn = turn;
 				forge.level = 0;
 				forge.number = 1;
 				forge.weight = k_info[forge.k_idx].weight;
 				forge.marked2 = ITEM_REMOVAL_NORMAL;
+				imprint_object_fully(&forge, p_ptr); imprint_object_dun_mon(&forge, wpos);
 				forge.find_special = 10000 + cfeat; /* Object memory fluff */
 				drop_near(TRUE, 0, &forge, -1, wpos, y, x);
 				if (!p_ptr->warning_ingredients) {
@@ -4013,12 +4020,11 @@ void do_cmd_tunnel_aux(int Ind, struct worldpos *wpos, int x, int y, int power, 
 				forge.owner = p_ptr->id;
 				forge.ident |= ID_NO_HIDDEN;
 				forge.mode = p_ptr->mode | MODE_NEWLOOT_ITEM;
-				forge.iron_trade = p_ptr->iron_trade;
-				forge.iron_turn = turn;
 				forge.level = 0;
 				forge.number = 1;
 				forge.weight = k_info[forge.k_idx].weight;
 				forge.marked2 = ITEM_REMOVAL_NORMAL;
+				imprint_object_fully(&forge, p_ptr); imprint_object_dun_mon(&forge, wpos);
 				forge.find_special = 10000 + cfeat; /* Object memory fluff */
 				drop_near(TRUE, 0, &forge, -1, wpos, y, x);
 				if (!p_ptr->warning_ingredients) {
@@ -4106,13 +4112,12 @@ void do_cmd_tunnel_aux(int Ind, struct worldpos *wpos, int x, int y, int power, 
 				forge.owner = p_ptr->id;
 				forge.ident |= ID_NO_HIDDEN;
 				forge.mode = p_ptr->mode | MODE_NEWLOOT_ITEM;
-				forge.iron_trade = p_ptr->iron_trade;
-				forge.iron_turn = turn;
 				forge.level = 0;
 				forge.number = 1;
 				forge.weight = k_info[forge.k_idx].weight;
 				forge.marked2 = ITEM_REMOVAL_NORMAL;
 				forge.find_special = 10000 + cfeat; /* Object memory fluff */
+				imprint_object_fully(&forge, p_ptr); imprint_object_dun_mon(&forge, wpos);
 				drop_near(TRUE, 0, &forge, -1, wpos, y, x);
 				if (!p_ptr->warning_ingredients) {
 					msg_print(Ind, "\374\377yHINT: You sometimes find ingredients in addition to normal loot because of your");
@@ -4331,12 +4336,11 @@ void do_cmd_tunnel_aux(int Ind, struct worldpos *wpos, int x, int y, int power, 
 				forge.owner = p_ptr->id;
 				forge.ident |= ID_NO_HIDDEN;
 				forge.mode = p_ptr->mode | MODE_NEWLOOT_ITEM;
-				forge.iron_trade = p_ptr->iron_trade;
-				forge.iron_turn = turn;
 				forge.level = 0;
 				forge.number = 1;
 				forge.weight = k_info[forge.k_idx].weight;
 				forge.marked2 = ITEM_REMOVAL_NORMAL;
+				imprint_object_fully(&forge, p_ptr); imprint_object_dun_mon(&forge, wpos);
 				forge.find_special = 10000 + cfeat; /* Object memory fluff */
 				drop_near(TRUE, 0, &forge, -1, wpos, y, x);
 				if (!p_ptr->warning_ingredients) {
@@ -4361,12 +4365,11 @@ void do_cmd_tunnel_aux(int Ind, struct worldpos *wpos, int x, int y, int power, 
 				forge.owner = p_ptr->id;
 				forge.ident |= ID_NO_HIDDEN;
 				forge.mode = p_ptr->mode | MODE_NEWLOOT_ITEM;
-				forge.iron_trade = p_ptr->iron_trade;
-				forge.iron_turn = turn;
 				forge.level = 0;
 				forge.number = 1;
 				forge.weight = k_info[forge.k_idx].weight;
 				forge.marked2 = ITEM_REMOVAL_NORMAL;
+				imprint_object_fully(&forge, p_ptr); imprint_object_dun_mon(&forge, wpos);
 				forge.find_special = 10000 + cfeat; /* Object memory fluff */
 				drop_near(TRUE, 0, &forge, -1, wpos, y, x);
 				if (!p_ptr->warning_ingredients) {
@@ -4390,12 +4393,11 @@ void do_cmd_tunnel_aux(int Ind, struct worldpos *wpos, int x, int y, int power, 
 				forge.owner = p_ptr->id;
 				forge.ident |= ID_NO_HIDDEN;
 				forge.mode = p_ptr->mode | MODE_NEWLOOT_ITEM;
-				forge.iron_trade = p_ptr->iron_trade;
-				forge.iron_turn = turn;
 				forge.level = 0;
 				forge.number = 1;
 				forge.weight = k_info[forge.k_idx].weight;
 				forge.marked2 = ITEM_REMOVAL_NORMAL;
+				imprint_object_fully(&forge, p_ptr); imprint_object_dun_mon(&forge, wpos);
 				forge.find_special = 10000 + cfeat; /* Object memory fluff */
 				drop_near(TRUE, 0, &forge, -1, wpos, y, x);
 				if (!p_ptr->warning_ingredients) {
