@@ -68,6 +68,68 @@ class DesktopNativeBridgeTest {
 
         val stickyShift = AwtKeyEvent(dummyComponent, AwtKeyEvent.KEY_PRESSED, 0L, 0, AwtKeyEvent.VK_I, 'i')
         assertArrayEquals(byteArrayOf('I'.code.toByte()), DesktopKeyEncoder.encodeAwtKeyPressed(stickyShift, stickyShift = true)!!.bytes)
+
+        // Windows Shift + Numpad 8 with NumLock ON: Windows sends VK_UP at KEY_LOCATION_NUMPAD with isShiftDown=false
+        val winShiftNum8 = AwtKeyEvent(
+            dummyComponent, AwtKeyEvent.KEY_PRESSED, 0L, 0,
+            AwtKeyEvent.VK_UP, AwtKeyEvent.CHAR_UNDEFINED, AwtKeyEvent.KEY_LOCATION_NUMPAD
+        )
+        assertEquals(
+            "\u001FS_FFB8\r",
+            String(DesktopKeyEncoder.encodeAwtKeyPressed(winShiftNum8, isNumLockOn = true)!!.bytes, Charsets.ISO_8859_1)
+        )
+
+        // NumLock OFF + plain Numpad 8 -> walk North (no Shift)
+        assertEquals(
+            "\u001F_FFB8\r",
+            String(DesktopKeyEncoder.encodeAwtKeyPressed(winShiftNum8, isNumLockOn = false)!!.bytes, Charsets.ISO_8859_1)
+        )
+
+        // NumLock OFF + Shift + Numpad 7 (VK_HOME at KEY_LOCATION_NUMPAD) -> run NW
+        val numLockOffShiftNum7 = AwtKeyEvent(
+            dummyComponent, AwtKeyEvent.KEY_PRESSED, 0L, AwtKeyEvent.SHIFT_DOWN_MASK,
+            AwtKeyEvent.VK_HOME, AwtKeyEvent.CHAR_UNDEFINED, AwtKeyEvent.KEY_LOCATION_NUMPAD
+        )
+        assertEquals(
+            "\u001FS_FFB7\r",
+            String(DesktopKeyEncoder.encodeAwtKeyPressed(numLockOffShiftNum7, isNumLockOn = false)!!.bytes, Charsets.ISO_8859_1)
+        )
+
+        // NumLock OFF + Numpad 5 (VK_CLEAR at KEY_LOCATION_NUMPAD) -> stay/rest
+        val num5Clear = AwtKeyEvent(
+            dummyComponent, AwtKeyEvent.KEY_PRESSED, 0L, 0,
+            AwtKeyEvent.VK_CLEAR, AwtKeyEvent.CHAR_UNDEFINED, AwtKeyEvent.KEY_LOCATION_NUMPAD
+        )
+        assertEquals(
+            "\u001F_FFB5\r",
+            String(DesktopKeyEncoder.encodeAwtKeyPressed(num5Clear, isNumLockOn = false)!!.bytes, Charsets.ISO_8859_1)
+        )
+
+        // Compose path with Windows Shift + Numpad 9 (VK_PAGE_UP at KEY_LOCATION_NUMPAD, NumLock ON) -> run NE
+        assertEquals(
+            "\u001FS_FFB9\r",
+            String(
+                DesktopKeyEncoder.encodeComposeKey(
+                    key = Key(AwtKeyEvent.VK_PAGE_UP, AwtKeyEvent.KEY_LOCATION_NUMPAD),
+                    type = KeyEventType.KeyDown,
+                    isNumLockOn = true
+                )!!.bytes,
+                Charsets.ISO_8859_1
+            )
+        )
+
+        // Compose path with NumLock OFF + Numpad 8 (VK_UP at KEY_LOCATION_NUMPAD) -> walk North
+        assertEquals(
+            "\u001F_FFB8\r",
+            String(
+                DesktopKeyEncoder.encodeComposeKey(
+                    key = Key(AwtKeyEvent.VK_UP, AwtKeyEvent.KEY_LOCATION_NUMPAD),
+                    type = KeyEventType.KeyDown,
+                    isNumLockOn = false
+                )!!.bytes,
+                Charsets.ISO_8859_1
+            )
+        )
     }
 
     @Test

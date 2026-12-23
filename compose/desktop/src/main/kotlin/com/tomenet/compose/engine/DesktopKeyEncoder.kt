@@ -7,8 +7,11 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.nativeKeyLocation
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import java.awt.Toolkit
 import java.awt.event.KeyEvent as AwtKeyEvent
 
 /**
@@ -21,17 +24,22 @@ object DesktopKeyEncoder {
         stickyCtrl: Boolean = false,
         stickyShift: Boolean = false,
         stickyAlt: Boolean = false
-    ): KeyEncoder.EncodedInput? = encodeComposeKey(
-        key = event.key,
-        type = event.type,
-        utf16CodePoint = event.utf16CodePoint,
-        isCtrlPressed = event.isCtrlPressed,
-        isShiftPressed = event.isShiftPressed,
-        isAltPressed = event.isAltPressed,
-        stickyCtrl = stickyCtrl,
-        stickyShift = stickyShift,
-        stickyAlt = stickyAlt
-    )
+    ): KeyEncoder.EncodedInput? {
+        val isNumpadLocation = event.key.nativeKeyLocation == AwtKeyEvent.KEY_LOCATION_NUMPAD
+        val isNumLockOn = if (isNumpadLocation) isNumLockActive() else false
+        return encodeComposeKey(
+            key = event.key,
+            type = event.type,
+            utf16CodePoint = event.utf16CodePoint,
+            isCtrlPressed = event.isCtrlPressed,
+            isShiftPressed = event.isShiftPressed,
+            isAltPressed = event.isAltPressed,
+            stickyCtrl = stickyCtrl,
+            stickyShift = stickyShift,
+            stickyAlt = stickyAlt,
+            isNumLockOn = isNumLockOn
+        )
+    }
 
     fun encodeComposeKey(
         key: Key,
@@ -42,7 +50,8 @@ object DesktopKeyEncoder {
         isAltPressed: Boolean = false,
         stickyCtrl: Boolean = false,
         stickyShift: Boolean = false,
-        stickyAlt: Boolean = false
+        stickyAlt: Boolean = false,
+        isNumLockOn: Boolean = false
     ): KeyEncoder.EncodedInput? {
         if (type != KeyEventType.KeyDown) return null
 
@@ -53,6 +62,22 @@ object DesktopKeyEncoder {
         val shift = isShiftPressed || stickyShift
         val alt = isAltPressed || stickyAlt
         val mask = KeyEncoder.buildShiftMask(ctrl, shift, alt)
+
+        // Windows sends Numpad nav keys (VK_UP/VK_HOME/VK_CLEAR/etc.) at KEY_LOCATION_NUMPAD
+        // both when NumLock is OFF and when Shift+Numpad is pressed with NumLock ON (in which
+        // case Windows also strips the Shift flag from the event).
+        if (k.nativeKeyLocation == AwtKeyEvent.KEY_LOCATION_NUMPAD) {
+            val numpadNavSym = numpadNavVkToX11KeySym(k.nativeKeyCode)
+            if (numpadNavSym != null) {
+                val effectiveShift = shift || isNumLockOn
+                return KeyEncoder.encodeX11KeySym(
+                    numpadNavSym,
+                    ctrl = ctrl,
+                    shift = effectiveShift,
+                    alt = alt
+                )
+            }
+        }
 
         when (k) {
             Key.Escape -> return KeyEncoder.EncodedInput(byteArrayOf(KeyEncoder.BYTE_ESCAPE), mask)
@@ -100,7 +125,8 @@ object DesktopKeyEncoder {
         awt: AwtKeyEvent,
         stickyCtrl: Boolean = false,
         stickyShift: Boolean = false,
-        stickyAlt: Boolean = false
+        stickyAlt: Boolean = false,
+        isNumLockOn: Boolean = if (awt.keyLocation == AwtKeyEvent.KEY_LOCATION_NUMPAD) isNumLockActive() else false
     ): KeyEncoder.EncodedInput? {
         val vk = awt.keyCode
         if (isModifierOnlyVk(vk)) return null
@@ -109,6 +135,19 @@ object DesktopKeyEncoder {
         val shift = awt.isShiftDown || stickyShift
         val alt = awt.isAltDown || stickyAlt
         val mask = KeyEncoder.buildShiftMask(ctrl, shift, alt)
+
+        if (awt.keyLocation == AwtKeyEvent.KEY_LOCATION_NUMPAD) {
+            val numpadNavSym = numpadNavVkToX11KeySym(vk)
+            if (numpadNavSym != null) {
+                val effectiveShift = shift || isNumLockOn
+                return KeyEncoder.encodeX11KeySym(
+                    numpadNavSym,
+                    ctrl = ctrl,
+                    shift = effectiveShift,
+                    alt = alt
+                )
+            }
+        }
 
         when (vk) {
             AwtKeyEvent.VK_ESCAPE -> return KeyEncoder.EncodedInput(byteArrayOf(KeyEncoder.BYTE_ESCAPE), mask)
@@ -194,6 +233,24 @@ object DesktopKeyEncoder {
         Key.MetaLeft, Key.MetaRight,
         Key.CapsLock, Key.NumLock, Key.ScrollLock -> true
         else -> false
+    }
+
+    private fun isNumLockActive(): Boolean = runCatching {
+        Toolkit.getDefaultToolkit().getLockingKeyState(AwtKeyEvent.VK_NUM_LOCK)
+    }.getOrDefault(false)
+
+    private fun numpadNavVkToX11KeySym(vk: Int): Int? = when (vk) {
+        AwtKeyEvent.VK_INSERT -> KeyEncoder.XK_KP_0
+        AwtKeyEvent.VK_END -> KeyEncoder.XK_KP_1
+        AwtKeyEvent.VK_DOWN, AwtKeyEvent.VK_KP_DOWN -> KeyEncoder.XK_KP_2
+        AwtKeyEvent.VK_PAGE_DOWN -> KeyEncoder.XK_KP_3
+        AwtKeyEvent.VK_LEFT, AwtKeyEvent.VK_KP_LEFT -> KeyEncoder.XK_KP_4
+        AwtKeyEvent.VK_CLEAR, AwtKeyEvent.VK_BEGIN -> KeyEncoder.XK_KP_5
+        AwtKeyEvent.VK_RIGHT, AwtKeyEvent.VK_KP_RIGHT -> KeyEncoder.XK_KP_6
+        AwtKeyEvent.VK_HOME -> KeyEncoder.XK_KP_7
+        AwtKeyEvent.VK_UP, AwtKeyEvent.VK_KP_UP -> KeyEncoder.XK_KP_8
+        AwtKeyEvent.VK_PAGE_UP -> KeyEncoder.XK_KP_9
+        else -> null
     }
 
     private fun awtVkToX11KeySym(vk: Int): Int? = when (vk) {
