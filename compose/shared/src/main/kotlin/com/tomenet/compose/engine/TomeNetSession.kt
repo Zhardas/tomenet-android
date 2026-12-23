@@ -4,13 +4,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicBoolean
 
 data class TerminalSnapshot(
     val termIdx: Int,
@@ -56,7 +56,7 @@ sealed interface SessionStatus {
 class TomeNetSession(private val platformHost: PlatformHost) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var pollJob: Job? = null
-    private val dirtyFlag = AtomicBoolean(true)
+    private val dirtySignals = Channel<Unit>(Channel.CONFLATED)
 
     private val _status = MutableStateFlow<SessionStatus>(SessionStatus.ExtractingAssets)
     val status: StateFlow<SessionStatus> = _status.asStateFlow()
@@ -104,10 +104,11 @@ class TomeNetSession(private val platformHost: PlatformHost) {
                 val filesDir = platformHost.prepareAssets()
                 TomeNetNative.ensureLoaded(platformHost)
                 TomeNetNative.setListeners(
-                    onDirty = { dirtyFlag.set(true) },
+                    onDirty = { dirtySignals.trySend(Unit) },
                     onExit = { code ->
                         platformHost.logInfo(TAG, "Native TomeNET exited with status $code")
                         _status.value = SessionStatus.Exited(code)
+                        dirtySignals.close()
                     },
                     onBeep = {
                         _beepCounter.value = _beepCounter.value + 1L
@@ -124,7 +125,7 @@ class TomeNetSession(private val platformHost: PlatformHost) {
                     return@launch
                 }
 
-                dirtyFlag.set(true)
+                dirtySignals.trySend(Unit)
                 _status.value = SessionStatus.Running
                 startPollingLoop()
             } catch (e: Exception) {
@@ -136,12 +137,12 @@ class TomeNetSession(private val platformHost: PlatformHost) {
 
     private fun startPollingLoop() {
         pollJob = scope.launch {
-            while (isActive && _status.value is SessionStatus.Running) {
-                if (dirtyFlag.compareAndSet(true, false)) {
-                    TomeNetNative.nativeClearDirtyFlag()
-                    pollAllTerms()
-                }
-                delay(16L) // ~60 FPS coalesced ceiling
+            for (signal in dirtySignals) {
+                if (!isActive || _status.value !is SessionStatus.Running) break
+                TomeNetNative.nativeClearDirtyFlag()
+                pollAllTerms()
+                // Short post-frame cooldown coalesces multi-packet bursts without adding idle wake latency
+                delay(FRAME_PACING_MS)
             }
         }
     }
@@ -241,11 +242,13 @@ class TomeNetSession(private val platformHost: PlatformHost) {
     }
 
     fun release() {
+        dirtySignals.close()
         pollJob?.cancel()
         pollJob = null
     }
 
     companion object {
         private const val TAG = "TomeNetSession"
+        private const val FRAME_PACING_MS = 8L
     }
 }
