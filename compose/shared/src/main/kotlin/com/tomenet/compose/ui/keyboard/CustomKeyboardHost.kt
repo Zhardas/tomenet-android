@@ -50,7 +50,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -642,15 +644,38 @@ private fun RoguelikeDpad8Way(
                                 .background(if (isActive) pressedColor else Color.Transparent),
                             contentAlignment = Alignment.Center
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
+                            ) {
+                                val symSize = btn.style.fontSizeSp + 3f
                                 Text(
                                     text = sym,
                                     color = if (stickyModifiers.isShiftActive && dir != 5) Color(0xFFFDE047) else textColor,
-                                    fontSize = (btn.style.fontSizeSp + 3f).sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = symSize.sp,
+                                    lineHeight = (symSize * 1.1f).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    style = TextStyle(
+                                        lineHeightStyle = LineHeightStyle(
+                                            alignment = LineHeightStyle.Alignment.Center,
+                                            trim = LineHeightStyle.Trim.None
+                                        )
+                                    )
                                 )
                                 if (dir == 5 && stickyModifiers.isShiftActive) {
-                                    Text("RUN", color = Color(0xFFFDE047), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "RUN",
+                                        color = Color(0xFFFDE047),
+                                        fontSize = 8.5.sp,
+                                        lineHeight = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        style = TextStyle(
+                                            lineHeightStyle = LineHeightStyle(
+                                                alignment = LineHeightStyle.Alignment.Center,
+                                                trim = LineHeightStyle.Trim.None
+                                            )
+                                        )
+                                    )
                                 }
                             }
                         }
@@ -681,53 +706,116 @@ fun KeyButtonVisual(
     }
     val textColor = Color(btn.style.textColorArgb.toInt())
 
-    Box(
+    val centeredLineHeightStyle = remember {
+        LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.None
+        )
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .alpha(alphaOverride)
             .clip(shape)
             .background(bgColor)
-            .border(btn.style.borderWidthDp.dp, borderColor, shape)
-            .padding(horizontal = 3.dp, vertical = 2.dp),
+            .border(btn.style.borderWidthDp.dp, borderColor, shape),
         contentAlignment = Alignment.Center
     ) {
+        val padV = (maxHeight * 0.08f).coerceIn(2.dp, 5.dp)
+        val availH = (maxHeight - padV * 2).value.coerceAtLeast(16f)
+
         if (btn.actionType == KeyActionType.DPAD_8WAY) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = padV),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+            ) {
                 Text(
                     text = "↖ ↑ ↗\n← ${btn.value.ifEmpty { "." }} →\n↙ ↓ ↘",
                     color = textColor,
                     fontSize = btn.style.fontSizeSp.sp,
                     textAlign = TextAlign.Center,
                     lineHeight = (btn.style.fontSizeSp + 4f).sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    style = TextStyle(lineHeightStyle = centeredLineHeightStyle)
                 )
                 if (btn.subLabel.isNotEmpty()) {
-                    Text(btn.subLabel, color = textColor.copy(alpha = 0.7f), fontSize = 9.sp)
+                    Text(
+                        text = btn.subLabel,
+                        color = textColor.copy(alpha = 0.72f),
+                        fontSize = 9.5.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(lineHeightStyle = centeredLineHeightStyle)
+                    )
                 }
             }
         } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val sub = when (stickyState) {
+                StickyModifierState.ONE_SHOT -> "1x"
+                StickyModifierState.LOCKED -> "LOCK"
+                StickyModifierState.OFF -> btn.subLabel
+            }
+            val hasSub = sub.isNotEmpty()
+            val baseLabelSp = btn.style.fontSizeSp
+            val baseSubSp = (baseLabelSp * 0.64f).coerceIn(8.5f, 11f)
+            val gapDp = if (availH >= 34f) 2.dp else 1.dp
+
+            val scale = if (hasSub) {
+                val needed = baseLabelSp * 1.15f + baseSubSp * 1.15f + gapDp.value
+                if (needed > availH) (availH / needed).coerceIn(0.55f, 1f) else 1f
+            } else {
+                val needed = baseLabelSp * 1.15f
+                if (needed > availH) (availH / needed).coerceIn(0.55f, 1f) else 1f
+            }
+
+            val labelSp = baseLabelSp * scale
+            val subSp = baseSubSp * scale
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = padV),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(gapDp, Alignment.CenterVertically)
+            ) {
                 Text(
                     text = btn.label,
                     color = textColor,
-                    fontSize = btn.style.fontSizeSp.sp,
+                    fontSize = labelSp.sp,
+                    lineHeight = (labelSp * 1.12f).sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(lineHeightStyle = centeredLineHeightStyle)
                 )
-                val sub = when (stickyState) {
-                    StickyModifierState.ONE_SHOT -> "1x"
-                    StickyModifierState.LOCKED -> "LOCK"
-                    StickyModifierState.OFF -> btn.subLabel
-                }
-                if (sub.isNotEmpty()) {
+                if (hasSub) {
                     Text(
                         text = sub,
-                        color = textColor.copy(alpha = 0.72f),
-                        fontSize = 9.sp,
+                        color = if (stickyState != StickyModifierState.OFF) {
+                            Color(0xFFBAE6FD)
+                        } else {
+                            textColor.copy(alpha = 0.70f)
+                        },
+                        fontSize = subSp.sp,
+                        lineHeight = (subSp * 1.15f).sp,
+                        fontWeight = if (stickyState != StickyModifierState.OFF) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.Medium
+                        },
+                        letterSpacing = 0.15.sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        style = TextStyle(lineHeightStyle = centeredLineHeightStyle)
                     )
                 }
             }
